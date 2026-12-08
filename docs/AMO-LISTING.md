@@ -213,7 +213,9 @@ publishing these notes; otherwise drop the sentence.
   so. Confirm web.de on the phone before submitting, or leave it out of the
   examples, as above.
 - **A new version number.** Up to 0.4.0 the numbers are spent on the unlisted
-  channel, and AMO counts numbers across both channels.
+  channel, and AMO counts numbers across both channels. The first listed
+  version is 1.0.0 (set 2026-12-08, no code change since 0.4.0). If the review
+  asks for a fix, the next build is 1.0.1: a number is spent once uploaded.
 - **Experimental flag.** Left off above, because the add-on is in daily use and
   checked on a device before each release. Turning it on would be the honest
   choice if the listing is meant as a trial; it can be switched off later.
