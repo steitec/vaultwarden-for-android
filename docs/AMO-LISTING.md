@@ -181,18 +181,27 @@ users are likely to be German-speaking.
 
 ## Screenshots
 
-AMO shows them on the listing; for an Android-only add-on they should be taken
-on the phone. Suggested set, in this order, with a test vault rather than the
-real one:
+AMO shows them on the listing; for an Android-only add-on they are taken on
+the phone. Four of them, in this order:
 
-1. A login page with the fill button in the password field.
-2. The entry list on a page with several matching entries.
-3. The add-on panel with the vault list.
-4. The unlock screen with the PIN field.
-5. The editor with the password generator.
+1. A login page (`github.com/login`) with the fill button in the password
+   field.
+2. The add-on panel with the vault list.
+3. The unlock screen with the PIN field.
+4. The editor with a generated password.
 
-Use made-up entries and a server name such as `vault.example.net`: nothing on
-a screenshot should name a real account, a real server or the real vault.
+Taken 2026-12-08 on the owner's phone with release Firefox and 0.4.0, which
+looks the same as 1.0.0. They are kept outside the repository. Nothing on a
+screenshot may name a real account, a real server or the real vault. These
+were made with the real vault, but every name, username and the account email
+were replaced with made-up values (`alex@example.net` and the like) in the
+panel's page before the capture, over the remote debugging connection. The
+vault itself was not changed.
+
+The entry list on a page with several matching entries was left out: no
+well-known public site had more than one entry in the vault, and the sites
+that did would have shown private addresses. Add it later from a test
+vault if the listing wants it.
 
 ## Release notes for the first listed version
 
