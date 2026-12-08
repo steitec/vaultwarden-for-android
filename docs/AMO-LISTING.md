@@ -210,8 +210,9 @@ publishing these notes; otherwise drop the sentence.
 ## Before submitting
 
 - **F-1 (email-first logins).** Fixed in 0.4.0; the description above says
-  so. Confirm web.de on the phone before submitting, or leave it out of the
-  examples, as above.
+  so. web.de stays out of the examples, by the owner's decision on
+  2026-12-08, although I4 in `docs/DEVICE-CHECKS.md` passed there on the
+  phone. Google, Microsoft and Amazon are named instead.
 - **A new version number.** Up to 0.4.0 the numbers are spent on the unlisted
   channel, and AMO counts numbers across both channels. The first listed
   version is 1.0.0 (set 2026-12-08, no code change since 0.4.0). If the review
