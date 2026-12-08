@@ -75,6 +75,16 @@ leave it visible. That is what this document is for, and it is a public act: a
 listing page, a search entry, human review, and a version number that cannot be
 taken back.
 
+**Choose the channel on every upload.** The add-on already has unlisted
+versions, and "Upload new version" asks how the new one is distributed. Pick
+**"On this site"**. "On your own" signs the file and spends the number, but
+the add-on stays off the site. The developer hub then shows "Approved" for the
+version, the same as for every unlisted version before it, so the approval
+email does not prove the listing is live. Check it from outside instead: the
+public API `https://addons.mozilla.org/api/v5/addons/addon/vaultwarden-android@steitec.net/`
+answers 401 while no listed version is public and 200 once one is. This
+happened to 1.0.0 on 2026-12-08.
+
 **If the goal is to run the add-on privately on your own phone, this is the
 wrong document.** Sign it *unlisted* and install the signed XPI from a file —
 `docs/PRIVATE-INSTALL.md` walks that route end to end. Nothing done there has to
