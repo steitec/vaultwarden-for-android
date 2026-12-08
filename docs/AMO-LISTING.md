@@ -184,8 +184,9 @@ users are likely to be German-speaking.
 AMO shows them on the listing; for an Android-only add-on they are taken on
 the phone. Four of them, in this order:
 
-1. A login page (`github.com/login`) with the fill button in the password
-   field.
+1. A login page (`github.com/login`) with the badge in the password field.
+   It shows the key, because the vault was locked when it was taken: tapping
+   it remembers the request until the vault is unlocked.
 2. The add-on panel with the vault list.
 3. The unlock screen with the PIN field.
 4. The editor with a generated password.
