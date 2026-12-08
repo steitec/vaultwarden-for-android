@@ -1,13 +1,21 @@
 # Changelog
 
-What changed between the versions that were signed. Every version listed here
-was signed unlisted by Mozilla; AMO accepts a version number only once, so a
-number can be spent on a build that never ships.
+What changed between the versions that were signed. Every version up to 0.4.0
+was signed unlisted by Mozilla; 1.0.0 is the first meant for the listed channel.
+AMO accepts a version number only once, across both channels, so a number can
+be spent on a build that never ships.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dates are the day the version number was set.
 
 ## [Unreleased]
+
+## [1.0.0] — 2026-12-08
+
+### Changed
+- Nothing in the code since 0.4.0. The version number marks the first
+  submission to the listed channel on addons.mozilla.org: the feature set of
+  v1 is complete, and what is still missing is on the list for v2.
 
 ## [0.4.0] — 2026-11-27
 
@@ -124,7 +132,8 @@ Dates are the day the version number was set.
   step of an unlock.
 - Matching by registrable domain; offline cache kept as ciphertext.
 
-[Unreleased]: https://github.com/steitec/vaultwarden-for-android/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/steitec/vaultwarden-for-android/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/steitec/vaultwarden-for-android/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/steitec/vaultwarden-for-android/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/steitec/vaultwarden-for-android/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/steitec/vaultwarden-for-android/compare/v0.3.2...v0.3.3
