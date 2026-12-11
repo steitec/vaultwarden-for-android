@@ -6,6 +6,7 @@
 # Vaultwarden for Android
 
 [![CI](https://github.com/steitec/vaultwarden-for-android/actions/workflows/ci.yml/badge.svg)](https://github.com/steitec/vaultwarden-for-android/actions/workflows/ci.yml)
+[![Mozilla Add-on](https://img.shields.io/amo/v/vaultwarden-for-android?label=addons.mozilla.org)](https://addons.mozilla.org/firefox/addon/vaultwarden-for-android/)
 
 A Firefox for Android add-on that unlocks a self-hosted Vaultwarden vault and
 fills logins into pages.
@@ -23,15 +24,19 @@ limitations and troubleshooting — are in the
 Version 1.0.1. In daily use by its author since 2026-08-29, on release Firefox
 for Android, from a build signed by Mozilla.
 
-**It is not listed on addons.mozilla.org**, so there is no install button.
+**Install it from addons.mozilla.org:**
+[Vaultwarden for Android](https://addons.mozilla.org/firefox/addon/vaultwarden-for-android/)
+(listed since 2026-12-11). Open the page in Firefox for Android and tap
+**Add to Firefox**; Firefox then keeps it up to date. The page is reviewed by
+Mozilla, which is not a security audit (see [`SECURITY.md`](SECURITY.md)).
+
 Each [release](https://github.com/steitec/vaultwarden-for-android/releases)
-from 0.3.4 on carries the XPI signed by Mozilla (an unlisted, self-distributed
-signature), with a `SHA256SUMS` file: download it to the phone and install it
+also carries the XPI signed by Mozilla, with a `SHA256SUMS` file, for installing
 from a file, as described in the wiki under
 [Installing on your phone](https://github.com/steitec/vaultwarden-for-android/wiki/Installing-on-your-phone).
-It does not update itself; watch the releases. To build and sign it yourself
-instead, [`docs/PRIVATE-INSTALL.md`](docs/PRIVATE-INSTALL.md) is the
-step-by-step route and has been walked end to end.
+To build and sign it yourself instead,
+[`docs/PRIVATE-INSTALL.md`](docs/PRIVATE-INSTALL.md) is the step-by-step route
+and has been walked end to end.
 
 Requires Firefox 142 or newer. Tested against Vaultwarden 1.37.4.
 What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
