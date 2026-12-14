@@ -602,7 +602,14 @@ gesture.
       from the offline cache.
 - [ ] Reconnect, tap "Sync now", and the "Last synced" line in the header updates
       to "just now".
-- [ ] A failed sync (server unreachable) shows an error banner and leaves the
+- [ ] Change an entry in the web vault, wait a minute, open the panel: the old
+      list is there at once, the header says "Syncing…", then the change and
+      "just now" appear without a tap.
+- [ ] The same after a badge fill: the fill is immediate, and the panel opened
+      afterwards already says "just now".
+- [ ] Opened with no network, the header ends in "Sync failed", with no banner,
+      and the list works.
+- [ ] A failed "Sync now" (server unreachable) shows an error banner and leaves the
       existing list intact rather than blanking it.
 
 ### Creating, changing and deleting entries — added 2026-09-25

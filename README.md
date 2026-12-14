@@ -58,6 +58,8 @@ What changed in each version is in [`CHANGELOG.md`](CHANGELOG.md).
   `"webauthn"`, the badge fills the username only.
 - Matches entries by registrable domain, so an entry saved for `example.com` is
   offered on `login.example.com`.
+- Syncs by itself when the panel is opened and after a badge fills a form, at
+  most once a minute. The fill itself uses the copy already on the device.
 - Keeps the last sync as ciphertext, so a vault stays readable with no network.
 - Locks after 15 minutes idle by default, and the lock survives a phone that
   was asleep.
