@@ -571,3 +571,75 @@ describe("Session", () => {
     });
   });
 });
+
+// A sync that finishes in the background changes the same record the user is
+// changing in the foreground. Each change is read-save-adopt, so two that
+// overlap would lose whichever adopts first.
+describe("Session: overlapping storage changes", () => {
+  async function slowStore() {
+    let saved: StoredState | null = await baseState();
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+    const session = new Session({
+      load: async () => saved,
+      save: async (s) => {
+        const copy = cloneStoredState(s);
+        await tick();
+        saved = copy;
+      },
+      clear: async () => {
+        await tick();
+        saved = null;
+      },
+    });
+    await session.init();
+    return { session, stored: () => saved };
+  }
+
+  it("keeps both of two overlapping updates, in memory and on disk", async () => {
+    const { session, stored } = await slowStore();
+    await Promise.all([
+      session.update({ cipherCache: "{}" }),
+      session.update({ unlockMode: "session" }),
+    ]);
+    expect(session.settings).toMatchObject({ cipherCache: "{}", unlockMode: "session" });
+    expect(stored()).toMatchObject({ cipherCache: "{}", unlockMode: "session" });
+  });
+
+  it("keeps a wrong PIN counted when a sync is being stored at the same moment", async () => {
+    const { session, stored } = await slowStore();
+    const update = session.update({ cipherCache: "{}" });
+    await expect(session.unlockWithPin("000000")).rejects.toThrow(/incorrect/i);
+    await update;
+    expect(session.settings?.failedPinAttempts).toBe(1);
+    expect(stored()).toMatchObject({ cipherCache: "{}", failedPinAttempts: 1 });
+  }, 20000);
+
+  it("does not bring a signed-out account back", async () => {
+    const { session, stored } = await slowStore();
+    const update = session.update({ cipherCache: "{}" });
+    await session.signOut();
+    await update;
+    expect(stored()).toBeNull();
+    expect(session.settings).toBeNull();
+    expect(session.state).toBe("empty");
+    await expect(session.update({ cipherCache: "{}" })).rejects.toThrow(/no account/i);
+  });
+
+  it("carries on after a change that could not be stored", async () => {
+    let fail = true;
+    const state = await baseState();
+    const session = new Session({
+      load: async () => state,
+      save: async () => {
+        if (fail) throw new Error("disk full");
+      },
+      clear: async () => {},
+    });
+    await session.init();
+    await expect(session.update({ cipherCache: "a" })).rejects.toThrow("disk full");
+    expect(session.settings?.cipherCache).toBeNull();
+    fail = false;
+    await session.update({ cipherCache: "b" });
+    expect(session.settings?.cipherCache).toBe("b");
+  });
+});
