@@ -55,6 +55,9 @@ export class InsecureServerUrlError extends Error {
   }
 }
 
+/** An automatic sync is skipped while the last one is younger than this. */
+export const AUTO_SYNC_MIN_AGE_MS = 60_000;
+
 /** Zeroes a login result's key material after a failed adoption. */
 function zeroKeys(userKey: SymKey, orgKeys: Map<string, SymKey>): void {
   zero(userKey.encKey);
@@ -129,6 +132,23 @@ export class Controller {
    */
   private pending: PendingFill | null = null;
 
+  /**
+   * Orders syncs against each other and against writes. Every sync takes the
+   * next number when it starts; a result whose number is not above
+   * `supersededThrough` describes an older vault than the one already here
+   * and is dropped. Without this a slow automatic sync that started before a
+   * save would land after it and take the new entry off the list again.
+   */
+  private syncSeq = 0;
+  private supersededThrough = 0;
+
+  /** The same ordering for decrypting the cache into `items`. */
+  private loadSeq = 0;
+  private loadedThrough = 0;
+
+  /** The automatic sync under way, so a second trigger joins it. */
+  private autoSyncRun: { promise: Promise<void>; startedMs: number } | null = null;
+
   constructor(private session: Session) {
     // The session leaves the unlocked state on paths that never touch this
     // class: the idle timer fires on its own, and both `Session.signOut()`
@@ -151,6 +171,9 @@ export class Controller {
       // plaintext, on every path that reaches here -- the idle timer,
       // signOut, and Session.init's re-entrancy guard alike.
       this.pending = null;
+      // A run from before the lock may fail for want of a key. The opening
+      // that follows the next unlock has to start its own.
+      this.autoSyncRun = null;
     };
   }
 
@@ -353,6 +376,7 @@ export class Controller {
         requireMasterPasswordOnRestart: DEFAULT_REQUIRE_MASTER_PASSWORD_ON_RESTART,
         unlockMode: keepSessionMode ? "session" : DEFAULT_UNLOCK_MODE,
       };
+      this.supersedeSyncs();
       await this.session.adoptLogin(state, {
         userKey: r.userKey,
         orgKeys: r.orgKeys,
@@ -384,6 +408,46 @@ export class Controller {
    */
   async syncNow(): Promise<void> {
     await this.syncAttempt();
+  }
+
+  /**
+   * A sync nobody asked for: the panel was opened, or a badge filled a form.
+   *
+   * Resolves without sending anything while locked or when the last sync is
+   * recent, and rejects when a sync that was due failed. A last sync in the
+   * future means the clock moved back, and says nothing about the age.
+   *
+   * Never touches the idle deadline. Syncing is this extension's doing, not
+   * a sign that somebody is there.
+   */
+  async autoSync(): Promise<void> {
+    this.session.lockIfExpired();
+    if (this.session.state !== "unlocked") return;
+
+    const now = Date.now();
+    const recent = (ms: number): boolean => ms <= now && now - ms < AUTO_SYNC_MIN_AGE_MS;
+
+    const last = this.session.settings?.lastSyncMs ?? null;
+    if (last !== null && recent(last)) return;
+
+    // Joined only for a limited time. A request that never settles would
+    // otherwise be the last automatic sync until Firefox restarts.
+    if (this.autoSyncRun !== null && recent(this.autoSyncRun.startedMs)) {
+      return this.autoSyncRun.promise;
+    }
+
+    const run = { promise: this.syncAttempt(), startedMs: now };
+    this.autoSyncRun = run;
+    try {
+      await run.promise;
+    } finally {
+      if (this.autoSyncRun === run) this.autoSyncRun = null;
+    }
+  }
+
+  /** Drops the result of every sync that has started so far. */
+  private supersedeSyncs(): void {
+    this.supersededThrough = this.syncSeq;
   }
 
   /**
@@ -456,15 +520,23 @@ export class Controller {
     }
     const rt = await decryptToString(parseEncString(settings.wrappedRefreshToken), userKey);
     const t = await refreshToken(settings.serverUrl, rt);
+    const wrappedRefreshToken = await encryptToString(utf8(t.refresh_token), userKey);
+    // A lock while this was waiting zeroed `userKey` in place, so what was
+    // just encrypted may be under an all-zero key: unreadable after the next
+    // unlock, and readable to anyone with the storage. Checked after the
+    // encryption, because the lock can land in the middle of it. Nothing is
+    // stored; the previous token is still there and still works.
+    if (this.session.userKey !== userKey) throw new LockedError();
     this.session.accessToken = t.access_token;
-    await this.session.update({
-      wrappedRefreshToken: await encryptToString(utf8(t.refresh_token), userKey),
-    });
+    await this.session.update({ wrappedRefreshToken });
     return t.access_token;
   }
 
   private async syncAttempt(): Promise<void> {
+    const seq = ++this.syncSeq;
     const payload = await this.withAccessToken((token, settings) => sync(settings.serverUrl, token));
+    if (seq <= this.supersededThrough) return;
+    this.supersededThrough = seq;
 
     await this.session.update({
       cipherCache: JSON.stringify(payload),
@@ -491,6 +563,7 @@ export class Controller {
    * enough; it locks first, so the hook clears `items` here too.
    */
   async signOut(): Promise<void> {
+    this.supersedeSyncs();
     await this.session.signOut();
   }
 
@@ -525,6 +598,7 @@ export class Controller {
    * and the keys say otherwise.
    */
   private async loadFromCache(): Promise<void> {
+    const seq = ++this.loadSeq;
     // One read of `settings`: it returns a fresh defensive clone per access.
     const settings = this.session.settings;
     const userKey = this.session.userKey;
@@ -579,6 +653,10 @@ export class Controller {
     }
 
     const items = await decryptVault(parsed, userKey, this.session.orgKeys);
+    // Two loads can overlap, and the one that started later read the newer
+    // cache whichever finishes last.
+    if (seq < this.loadedThrough) return;
+    this.loadedThrough = seq;
     // The idle timer can fire during the decryption above. `onLock` has
     // already emptied `items` by then, and assigning the freshly decrypted
     // vault over the top would silently repopulate a locked controller with
@@ -648,6 +726,7 @@ export class Controller {
 
     const body = await encryptNewCipher(draft, userKey);
     await this.withAccessToken((token, settings) => createCipher(settings.serverUrl, token, body));
+    this.supersedeSyncs();
     // A full sync rather than splicing the response into the cache: the cache
     // keeps one way of coming into existence, and one validator.
     await this.syncAttempt();
@@ -674,6 +753,7 @@ export class Controller {
     await this.withAccessToken((token, settings) =>
       updateCipher(settings.serverUrl, token, itemId, body),
     );
+    this.supersedeSyncs();
     await this.syncAttempt();
   }
 
@@ -683,6 +763,7 @@ export class Controller {
     await this.withAccessToken((token, settings) =>
       deleteCipher(settings.serverUrl, token, itemId),
     );
+    this.supersedeSyncs();
     await this.syncAttempt();
   }
 

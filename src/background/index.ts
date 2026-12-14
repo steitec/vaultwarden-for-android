@@ -74,6 +74,18 @@ async function tryOpenPopup(): Promise<void> {
   }
 }
 
+/**
+ * Syncs after a fill from a page, without the fill waiting for it.
+ *
+ * Someone who only ever taps the badge never opens the panel, which is the
+ * other thing that syncs. The fill used the cached copy; this keeps the next
+ * one current. A failure is dropped: the page has nowhere to show it, and the
+ * panel's header says how old the copy is.
+ */
+function syncBehind(controller: Controller): void {
+  void controller.autoSync().catch(() => {});
+}
+
 async function resolveTabFor(
   sender: browser.runtime.MessageSender,
 ): Promise<browser.tabs.Tab | null> {
@@ -170,13 +182,17 @@ async function dispatch(
       // tabless sender would fill a tab that nobody named.
       const tabId = sender.tab?.id;
       if (tabId === undefined) throw new Error("No tab to fill");
-      return controller.fill(tabId, msg.itemId);
+      await controller.fill(tabId, msg.itemId);
+      syncBehind(controller);
+      return;
     }
     case "fillUsernameFromPage": {
       // As fillFromPage: the sender's own tab, never a fallback.
       const tabId = sender.tab?.id;
       if (tabId === undefined) throw new Error("No tab to fill");
-      return controller.fillUsername(tabId, msg.itemId);
+      await controller.fillUsername(tabId, msg.itemId);
+      syncBehind(controller);
+      return;
     }
     case "totp":
       return controller.totpFor(msg.itemId);
@@ -193,6 +209,8 @@ async function dispatch(
       });
     case "sync":
       return controller.syncNow();
+    case "autoSync":
+      return controller.autoSync();
     case "setUnlockMode":
       return controller.setUnlockMode(msg.mode, msg.pin);
   }
