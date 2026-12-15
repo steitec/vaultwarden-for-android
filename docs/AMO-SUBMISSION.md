@@ -161,8 +161,40 @@ Every claim below was checked against the source before being written here. If
 the code changes, this block has to change with it — a note that a reviewer can
 disprove by reading the manifest is worse than no note at all.
 
-Include this text — everything from here to the end of the file, as it
-stands, so it can be copied straight in:
+AMO's reviewer-notes box takes at most **3000 characters**, so the box gets
+the short version below, and the full version after it travels in
+`source.zip`, where the short one points to it. Both have to stay true when
+the code changes.
+
+### Short version, for the AMO box
+
+Everything from here to the next heading, as it stands (plain text, under
+3000 characters):
+
+Client for self-hosted Vaultwarden servers (Bitwarden-compatible API). It unlocks an existing vault locally, fills login forms, and can create, edit and trash the user's own logins (organization entries are read-only). The full reviewer notes, with file references, are in docs/AMO-SUBMISSION.md in the uploaded source.
+
+Permissions
+- storage: the account record only (src/session/store.ts): server URL, email, the server's own encrypted keys, the refresh token encrypted under the user key, the PIN-wrapped key (absent in PIN-less mode), the last sync response still in the server's ciphertext, and a few non-secret settings. Nothing is stored in plaintext that the server did not send in plaintext.
+- https://*/* plus http://localhost and http://127.0.0.1: one content script on exactly these origins, because the badge must appear in a password field before the user opens the extension. <all_urls> is not requested. Every other http page is refused a fill.
+
+Content script holds no credentials. autofill.js only asks the background page for matching entries (id, name, username, flags; no password field on that type) and draws a badge in a closed shadow root. A credential reaches it only after a real tap (event.isTrusted), as a message to its own tab. Pages without a login form send nothing.
+
+Every fill is checked in the background page: the URL is read from the tab, not from the message; non-https pages are refused (loopback excepted); the entry's own URIs must match the page. all_frames is off. A tap on a locked vault is kept in memory for two minutes and rechecked against the tab's origin after unlock.
+
+Network: exactly one server, the https address the user typed at setup (plain http is refused there, even for localhost). Four fetch call sites, all to that URL; no hard-coded hosts, no analytics, no telemetry, no remote code. Automatic sync calls the same sync endpoint. data_collection_permissions: none.
+
+Crypto: WebCrypto throughout (PBKDF2, HKDF over HMAC-SHA256, AES-CBC+HMAC for vault strings, AES-GCM for the PIN-wrapped key, RSA-OAEP with SHA-1 because Bitwarden's key format requires it). The only runtime dependency is hash-wasm, used solely for Argon2id.
+
+Locking zeroes key buffers; a locked vault cannot reach the server because the refresh token is encrypted under the user key. Idle lock after 15 minutes, checked on every access. Five wrong PINs, then the PIN-wrapped key is dropped. Sign-out removes every stored secret.
+
+Writing: entries are encrypted in the background page before sending; edits start from the server's own ciphertext so unknown fields survive; organization entries are refused by the background page itself.
+
+Build: Node.js 22, then npm ci && npm run build; output in dist/.
+
+### Full version
+
+Everything from here to the end of the file. Not for the AMO box; it is too
+long. A reviewer finds it in the uploaded source.
 
 This extension is a client for self-hosted Vaultwarden servers (a
 Bitwarden-compatible API implementation). It reads an existing vault, unlocks
