@@ -258,6 +258,19 @@ body.typing {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  /* The same inset as every other control, so Cancel and Delete do not sit
+     on the panel's edge. */
+  padding: 0 var(--pad) var(--pad);
+}
+/* Save already sits inside that inset, so it drops its own side margins. */
+.editor .actions .action-primary {
+  width: 100%;
+  margin: var(--pad) 0 0;
+}
+/* Generate: a direct child of the form's column, which would stretch it edge
+   to edge. */
+.editor > .action {
+  margin: 0 var(--pad);
 }
 
 .confirm-question {
