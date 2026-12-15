@@ -16,6 +16,10 @@ Dates are the day the version number was set.
   badge fills a form, at most once a minute. The cached list is shown at once
   and updated behind; a failure is noted in the header only.
 
+### Changed
+- The panel header shows the server, then the account, then the lock and sync
+  status, each on its own line.
+
 ### Fixed
 - A slow sync can no longer overwrite an entry or a setting saved while it was
   running.
