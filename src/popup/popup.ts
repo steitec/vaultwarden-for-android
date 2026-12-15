@@ -280,12 +280,34 @@ const STATE_LABEL = {
   unlocked: "Unlocked",
 } as const;
 
+/** The server's host (with a non-default port), or null if there is none to show. */
+function serverHost(serverUrl: string | null): string | null {
+  if (serverUrl === null || serverUrl === "") return null;
+  try {
+    return new URL(serverUrl).host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** One header row: a single line, cut with an ellipsis when it is too long. */
+function headerRow(className: string, text: string): HTMLElement {
+  const row = document.createElement("div");
+  row.className = className;
+  // textContent, never innerHTML: the server address and the account email
+  // came back from storage and the server, and are displayed data.
+  row.textContent = text;
+  return row;
+}
+
 /**
- * The header: lock state first, then how stale the offline copy is.
+ * The header: which server, which account, then the lock state and how stale
+ * the offline copy is.
  *
  * The state belongs here and not just in the body because it is the one
  * thing that explains why the list is empty. It stays on screen for every
- * body the router picks.
+ * body the router picks. Server and account are shown whenever known, so a
+ * locked panel already says which vault it would unlock.
  *
  * `syncNote` is how the automatic sync reports: in here and never in the
  * banner, because being offline is normal and the list still works.
@@ -296,6 +318,13 @@ export function renderStatus(
   syncNote: "running" | "failed" | null = null,
 ): void {
   container.replaceChildren();
+
+  const host = serverHost(status.serverUrl);
+  if (host !== null) container.append(headerRow("status-server", host));
+
+  if (status.email !== null && status.email !== "") {
+    container.append(headerRow("status-email", status.email));
+  }
 
   const parts: HTMLElement[] = [];
 
@@ -318,19 +347,13 @@ export function renderStatus(
     parts.push(failed);
   }
 
-  if (status.email !== null && status.email !== "") {
-    const email = document.createElement("span");
-    email.className = "status-email";
-    // textContent, never innerHTML: the account email came back from the
-    // server and is displayed data like any other.
-    email.textContent = status.email;
-    parts.push(email);
-  }
-
+  const line = document.createElement("div");
+  line.className = "status-line";
   parts.forEach((part, i) => {
-    if (i > 0) container.append(document.createTextNode(" · "));
-    container.append(part);
+    if (i > 0) line.append(document.createTextNode(" · "));
+    line.append(part);
   });
+  container.append(line);
 }
 
 export function renderList(items: ItemSummary[], container: HTMLElement): void {

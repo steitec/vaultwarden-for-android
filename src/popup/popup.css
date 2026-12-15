@@ -3,6 +3,10 @@
 :root {
   color-scheme: light dark;
   --pad: 12px;
+  /* Button fill: a grey that reads on both the light and the dark panel. */
+  --button-bg: rgba(128, 128, 128, 0.16);
+  --button-bg-active: rgba(128, 128, 128, 0.32);
+  --button-border: rgba(128, 128, 128, 0.45);
   --rule: rgba(128, 128, 128, 0.25);
   --danger: #b3261e;
 }
@@ -22,17 +26,26 @@ body.typing {
 
 .status {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: var(--pad);
+  flex-direction: column;
+  gap: 2px;
+  /* Less at the top: Firefox draws the add-on's name right above the panel. */
+  padding: 4px var(--pad);
   font-size: 13px;
   opacity: 0.75;
+}
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  /* Sets the state apart from the server and account above it. */
+  margin-top: 6px;
 }
 .status-state {
   font-weight: 600;
 }
+.status-server,
 .status-email {
-  /* An email is long and the panel is narrow; never let it push the layout. */
+  /* A host or an email is long and the panel is narrow; never let it push the layout. */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -66,6 +79,7 @@ body.typing {
 
 .item {
   display: block;
+  position: relative; /* anchors .item-edit in the top right corner */
   width: 100%;
   text-align: left;
   padding: var(--pad);
@@ -151,19 +165,21 @@ body.typing {
   min-height: 44px;
 }
 
-.action {
+.action,
+.new-item {
   padding: 12px 16px;
   min-height: 44px;
   font: inherit;
   font-size: 15px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--button-border);
   border-radius: 6px;
-  background: none;
+  background: var(--button-bg);
   color: inherit;
   cursor: pointer;
 }
-.action:active {
-  background: rgba(128, 128, 128, 0.15);
+.action:active,
+.new-item:active {
+  background: var(--button-bg-active);
 }
 .action[hidden] {
   display: none;
@@ -220,6 +236,11 @@ body.typing {
 .settings-confirm .action {
   margin: 8px var(--pad) 0;
 }
+/* "Unlock without a PIN": the same inset as the buttons in .settings-row
+   above it, and the same distance from the search field below. */
+.unlock-mode > .action {
+  margin: 0 var(--pad) var(--pad);
+}
 
 .editor {
   display: flex;
@@ -237,6 +258,19 @@ body.typing {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  /* The same inset as every other control, so Cancel and Delete do not sit
+     on the panel's edge. */
+  padding: 0 var(--pad) var(--pad);
+}
+/* Save already sits inside that inset, so it drops its own side margins. */
+.editor .actions .action-primary {
+  width: 100%;
+  margin: var(--pad) 0 0;
+}
+/* Generate: a direct child of the form's column, which would stretch it edge
+   to edge. */
+.editor > .action {
+  margin: 0 var(--pad);
 }
 
 .confirm-question {
@@ -256,12 +290,31 @@ body.typing {
 
 .new-item {
   flex: 0 0 auto;
+  margin-right: var(--pad);
   font-size: 1.25rem;
   line-height: 1;
-  padding: 0.35rem 0.7rem;
+  padding: 0.35rem 0.9rem;
+}
+.new-item[hidden] {
+  display: none;
 }
 
+/* Small, but recognisably a button, in the row's top right corner so it does
+   not need a line of its own. */
+.item:has(.item-edit) .item-name,
+.item:has(.item-edit) .item-username {
+  padding-right: 56px;
+}
 .item-edit {
-  margin-left: auto;
-  opacity: 0.7;
+  position: absolute;
+  top: 8px;
+  right: var(--pad);
+  padding: 2px 10px;
+  font-size: 13px;
+  border: 1px solid var(--button-border);
+  border-radius: 4px;
+  background: var(--button-bg);
+}
+.item-edit:active {
+  background: var(--button-bg-active);
 }
