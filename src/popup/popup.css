@@ -22,17 +22,23 @@ body.typing {
 
 .status {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   padding: var(--pad);
   font-size: 13px;
   opacity: 0.75;
 }
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .status-state {
   font-weight: 600;
 }
+.status-server,
 .status-email {
-  /* An email is long and the panel is narrow; never let it push the layout. */
+  /* A host or an email is long and the panel is narrow; never let it push the layout. */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

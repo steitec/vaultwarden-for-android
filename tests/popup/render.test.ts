@@ -179,6 +179,43 @@ describe("renderStatus", () => {
     expect(root.querySelector(".status-email")).toBeNull();
   });
 
+  it("shows the server host, then the account, then the status line", () => {
+    renderStatus(status({ serverUrl: "https://vault.example.net", email: "a@b.com" }), root);
+    const rows = [...root.children].map((c) => c.className);
+    expect(rows).toEqual(["status-server", "status-email", "status-line"]);
+    expect(one(root, ".status-server").textContent).toBe("vault.example.net");
+    expect(one(root, ".status-line").textContent).toBe("Unlocked · Never synced");
+  });
+
+  it("keeps a non-default port in the server row", () => {
+    renderStatus(status({ serverUrl: "https://vault.example.net:8443/" }), root);
+    expect(one(root, ".status-server").textContent).toBe("vault.example.net:8443");
+  });
+
+  it("shows server and account while locked", () => {
+    renderStatus(status({ state: "locked" }), root);
+    expect(one(root, ".status-server").textContent).toBe("vault.example.net");
+    expect(one(root, ".status-email").textContent).toBe("a@b.com");
+  });
+
+  it("omits the server row when there is none or it does not parse", () => {
+    for (const serverUrl of [null, "", "not a url"]) {
+      renderStatus(status({ serverUrl }), root);
+      expect(root.querySelector(".status-server")).toBeNull();
+      expect(root.querySelector(".status-line")).not.toBeNull();
+    }
+  });
+
+  it("omits the account row for an empty email", () => {
+    renderStatus(status({ email: "" }), root);
+    expect(root.querySelector(".status-email")).toBeNull();
+  });
+
+  it("puts the sync failure on the status line, separated like the rest", () => {
+    renderStatus(status({ lastSyncMs: null }), root, "failed");
+    expect(one(root, ".status-line").textContent).toBe("Unlocked · Never synced · Sync failed");
+  });
+
   it("replaces the previous header instead of appending to it", () => {
     renderStatus(status({ state: "locked" }), root);
     renderStatus(status({ state: "locked" }), root);
