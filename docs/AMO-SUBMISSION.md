@@ -88,9 +88,9 @@ happened to 1.0.0 on 2026-12-08.
 **Answer "Yes" to the source code question.** It comes right after the
 upload, before "Describe version"; the describe page has no source field. If
 it was skipped, change the end of the address from `/details` to `/source`
-to get back to it, upload `source.zip`, and the texts already typed on the
-describe page are kept. This happened on 2026-12-15 with 1.1.0, which was
-public about ten minutes after the upload.
+to get back to it and upload `source.zip`; check afterwards that the texts on
+the describe page are still there. This happened on 2026-12-15 with 1.1.0,
+which was public within minutes of the upload.
 
 **If the goal is to run the add-on privately on your own phone, this is the
 wrong document.** Sign it *unlisted* and install the signed XPI from a file —
