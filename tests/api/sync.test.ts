@@ -62,6 +62,30 @@ describe("sync", () => {
     expect((err as Error).message).toMatch(/self-signed/i);
   });
 
+  // A rejected fetch looks the same whether the phone is offline or the
+  // certificate was refused, but Firefox knows when it has no network at all.
+  // Pointing an offline user at their certificate sends them the wrong way.
+  it("says there is no network, not a certificate problem, when the device is offline", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("NetworkError when attempting to fetch resource.")),
+    );
+    const err = await sync("https://v.example.net", "t").catch((e) => e);
+    expect(err).toBeInstanceOf(ServerUnreachableError);
+    expect((err as Error).message).toBe("No network connection. Check wifi or mobile data, then try again.");
+  });
+
+  it("keeps the certificate hint when the device reports a network", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("NetworkError when attempting to fetch resource.")),
+    );
+    const err = await sync("https://v.example.net", "t").catch((e) => e);
+    expect((err as Error).message).toMatch(/self-signed/i);
+  });
+
   it("raises InvalidResponseError instead of a raw SyntaxError when a 200 body is not parseable JSON", async () => {
     vi.stubGlobal(
       "fetch",

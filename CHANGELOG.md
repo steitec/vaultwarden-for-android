@@ -19,6 +19,8 @@ Dates are the day the version number was set.
 ### Fixed
 - A slow sync can no longer overwrite an entry or a setting saved while it was
   running.
+- With no network at all, a failed request now says so instead of pointing at
+  a self-signed certificate.
 
 ### Security
 - A vault that locks while the sign-in token is being renewed no longer stores
