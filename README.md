@@ -21,7 +21,7 @@ limitations and troubleshooting — are in the
 
 ## Status
 
-Version 1.0.1. In daily use by its author since 2026-08-29, on release Firefox
+Version 1.1.0. In daily use by its author since 2026-08-29, on release Firefox
 for Android, from a build signed by Mozilla.
 
 **Install it from addons.mozilla.org:**

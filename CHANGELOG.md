@@ -11,6 +11,8 @@ Dates are the day the version number was set.
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-15
+
 ### Added
 - The vault syncs by itself when the panel is opened (or unlocked) and after a
   badge fills a form, at most once a minute. The cached list is shown at once
@@ -162,7 +164,8 @@ Dates are the day the version number was set.
   step of an unlock.
 - Matching by registrable domain; offline cache kept as ciphertext.
 
-[Unreleased]: https://github.com/steitec/vaultwarden-for-android/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/steitec/vaultwarden-for-android/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/steitec/vaultwarden-for-android/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/steitec/vaultwarden-for-android/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/steitec/vaultwarden-for-android/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/steitec/vaultwarden-for-android/compare/v0.3.4...v0.4.0

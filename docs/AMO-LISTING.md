@@ -204,6 +204,20 @@ well-known public site had more than one entry in the vault, and the sites
 that did would have shown private addresses. Add it later from a test
 vault if the listing wants it.
 
+## Release notes for 1.1.0
+
+> - The vault now syncs by itself when you open the panel and after the badge
+>   fills a form (at most once a minute). The list shows at once and updates
+>   behind it.
+> - The panel header shows your server and account above the lock and sync
+>   status.
+> - Buttons look like buttons; the Edit button sits in the entry's corner, so
+>   the list is shorter.
+> - Without any network, a failed sync now says so instead of mentioning a
+>   self-signed certificate.
+> - A slow sync can no longer overwrite a change saved while it ran, and a
+>   lock during sign-in renewal no longer stores the token under an erased key.
+
 ## Release notes for the first listed version
 
 > First version on addons.mozilla.org. Earlier versions were distributed as
@@ -227,8 +241,9 @@ publishing these notes; otherwise drop the sentence.
   channel, and AMO counts numbers across both channels. 1.0.0 (set
   2026-12-08, no code change since 0.4.0) was meant to be the first listed
   version but went to the unlisted channel too, so the first listed version
-  is 1.0.1, the same code. If the review asks for a fix, the next build is
-  1.0.2: a number is spent once uploaded.
+  is 1.0.1, the same code. 1.1.0 (set 2026-12-15) is the first listed
+  version with new code. If its review asks for a fix, the next build is
+  1.1.1: a number is spent once uploaded.
 - **Experimental flag.** Left off above, because the add-on is in daily use and
   checked on a device before each release. Turning it on would be the honest
   choice if the listing is meant as a trial; it can be switched off later.
