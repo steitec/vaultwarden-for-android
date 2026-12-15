@@ -74,8 +74,13 @@ tracker because finding them yourself is worse than being told.
   signal is `autocomplete="username"` or `"webauthn"`; a field without either
   token is never guessed at, so a newsletter or search box stays badge-free.
   Opening the add-on and tapping the entry still works on such a page.
+- **Plain `http://` pages are never filled.** No badge, and the panel refuses
+  with "Refusing to fill on an insecure page": anyone on the network could read
+  or fake such a page. That includes a router at home such as
+  `http://fritz.box`; open it as `https://fritz.box` instead. Only
+  `http://localhost` and `http://127.0.0.1` are exempt.
 - **A `<select>` username is filled only on an exact match.** A FRITZ!Box with
-  FRITZ!Benutzer renders a dropdown instead of a text field. It is set when the
+  FRITZ!Benutzer (opened over https) renders a dropdown instead of a text field. It is set when the
   entry's username is one of its options and left alone otherwise; not yet
   tried against a real FRITZ!Box.
 - **`http://[::1]` gets no badge.** It is a fillable origin that cannot be
