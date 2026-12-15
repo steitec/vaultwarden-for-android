@@ -608,7 +608,9 @@ gesture.
 - [ ] The same after a badge fill: the fill is immediate, and the panel opened
       afterwards already says "just now".
 - [ ] Opened with no network, the header ends in "Sync failed", with no banner,
-      and the list works.
+      and the list works. The last sync has to be more than a minute old:
+      a younger one skips the automatic sync, and the header only says
+      "Last synced 1 minute ago". Wait two minutes after the previous check.
 - [ ] A failed "Sync now" (server unreachable) shows an error banner and leaves the
       existing list intact rather than blanking it.
 
