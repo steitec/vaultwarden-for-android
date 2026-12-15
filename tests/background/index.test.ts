@@ -102,6 +102,7 @@ function makeSpies(c: Controller) {
     totpFor: vi.spyOn(c, "totpFor").mockResolvedValue({ code: "123456", secondsRemaining: 30 }),
     setup: vi.spyOn(c, "setup").mockResolvedValue({ ok: true }),
     syncNow: vi.spyOn(c, "syncNow").mockResolvedValue(undefined),
+    autoSync: vi.spyOn(c, "autoSync").mockResolvedValue(undefined),
     setUnlockMode: vi.spyOn(c, "setUnlockMode").mockResolvedValue(undefined),
     detailFor: vi.spyOn(c, "detailFor").mockReturnValue({
       id: "c1",
@@ -157,6 +158,7 @@ const EVERY_KIND: unknown[] = [
   { kind: "totp", itemId: "c1" },
   { kind: "setup", serverUrl: "https://v.test", email: "a@b.com", password: "p", pin: "135790" },
   { kind: "sync" },
+  { kind: "autoSync" },
   { kind: "setUnlockMode", mode: "session" },
   { kind: "itemDetail", itemId: "c1" },
   {
@@ -681,6 +683,48 @@ describe("fillUsernameFromPage", () => {
       READY,
     );
     expect(spies.fillUsername).toHaveBeenCalledWith(7, "c1");
+  });
+});
+
+describe("automatic sync", () => {
+  const CONTENT_SCRIPT: browser.runtime.MessageSender = {
+    id: THIS_EXTENSION_ID,
+    tab: { id: 7, url: "https://real.example/login" } as browser.tabs.Tab,
+  };
+
+  it("routes the panel's request to autoSync, not to the unconditional sync", async () => {
+    await handleMessage(controller, { kind: "autoSync" }, SELF, READY);
+    expect(spies.autoSync).toHaveBeenCalledTimes(1);
+    expect(spies.syncNow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["fillFromPage", "fill"],
+    ["fillUsernameFromPage", "fillUsername"],
+  ] as const)("syncs after %s, and the fill does not wait for it", async (kind, method) => {
+    // Never settles: a fill that awaited the sync would time this test out.
+    spies.autoSync.mockReturnValue(new Promise<void>(() => {}));
+    await handleMessage(controller, { kind, itemId: "c1" }, CONTENT_SCRIPT, READY);
+    expect(spies.autoSync).toHaveBeenCalledTimes(1);
+    expect(spies[method].mock.invocationCallOrder[0]!).toBeLessThan(
+      spies.autoSync.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("reports the fill as done when the sync behind it fails", async () => {
+    spies.autoSync.mockRejectedValue(new Error("Could not reach the server."));
+    await expect(
+      handleMessage(controller, { kind: "fillFromPage", itemId: "c1" }, CONTENT_SCRIPT, READY),
+    ).resolves.toBeUndefined();
+  });
+
+  it("does not sync for a fill that was refused, nor for a page asking for matches", async () => {
+    spies.fill.mockRejectedValueOnce(new Error("Refusing to fill on an insecure page."));
+    await expect(
+      handleMessage(controller, { kind: "fillFromPage", itemId: "c1" }, CONTENT_SCRIPT, READY),
+    ).rejects.toThrow(/insecure/i);
+    await handleMessage(controller, { kind: "matches" }, CONTENT_SCRIPT, READY);
+    expect(spies.autoSync).not.toHaveBeenCalled();
   });
 });
 

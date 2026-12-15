@@ -156,6 +156,7 @@ export type Request =
       twoFactor?: { token: string; provider: number };
     }
   | { kind: "sync" }
+  | { kind: "autoSync" }
   | { kind: "setUnlockMode"; mode: UnlockMode; pin?: string }
   | { kind: "itemDetail"; itemId: string }
   | { kind: "createItem"; draft: ItemDraftMessage }
@@ -236,6 +237,7 @@ export function isRequest(v: unknown): v is Request {
     case "lock":
     case "signOut":
     case "sync":
+    case "autoSync":
     // `matches` carries no payload any more: the background page reads the
     // tab's URL itself rather than accepting one from a caller, because the
     // content script now runs on pages this addon does not control.

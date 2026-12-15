@@ -11,6 +11,19 @@ Dates are the day the version number was set.
 
 ## [Unreleased]
 
+### Added
+- The vault syncs by itself when the panel is opened (or unlocked) and after a
+  badge fills a form, at most once a minute. The cached list is shown at once
+  and updated behind; a failure is noted in the header only.
+
+### Fixed
+- A slow sync can no longer overwrite an entry or a setting saved while it was
+  running.
+
+### Security
+- A vault that locks while the sign-in token is being renewed no longer stores
+  that token under an already erased key.
+
 ## [1.0.1] — 2026-12-08
 
 ### Changed

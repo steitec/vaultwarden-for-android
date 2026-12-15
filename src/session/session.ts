@@ -69,6 +69,8 @@ export class Session {
   private lockDeadlineMs: number | null = null;
   private armedAtMs: number | null = null;
   private pinBlockedThisRun = false;
+  /** Settles when the last queued storage change has; never rejects. */
+  private storageTail: Promise<unknown> = Promise.resolve();
 
   constructor(private store: StateStore) {}
 
@@ -86,6 +88,23 @@ export class Session {
     // The background page starts once per Firefox launch, so this flag is
     // exactly "since the last restart".
     this.pinBlockedThisRun = this.stored?.requireMasterPasswordOnRestart ?? false;
+  }
+
+  /**
+   * Runs one change to the stored record after every earlier one is done.
+   *
+   * Each change reads `stored`, awaits the store, and then adopts the result.
+   * Two of them overlapping lose whichever adopts first: a sync finishing
+   * while a PIN is being set would drop the PIN, and one finishing while a
+   * wrong PIN is charged would hand the attempt back.
+   *
+   * Keep slow work (a KDF, the network) out of `op`, and never call this from
+   * inside another `op`: it would wait for itself.
+   */
+  private exclusive<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.storageTail.then(op);
+    this.storageTail = run.catch(() => {});
+    return run;
   }
 
   /**
@@ -132,10 +151,12 @@ export class Session {
    * that was never written.
    */
   async update(patch: Partial<StoredState>): Promise<void> {
-    if (this.stored === null) throw new Error("There is no account on this device");
-    const next: StoredState = { ...this.stored, ...patch };
-    await this.store.save(next);
-    this.stored = next;
+    return this.exclusive(async () => {
+      if (this.stored === null) throw new Error("There is no account on this device");
+      const next: StoredState = { ...this.stored, ...patch };
+      await this.store.save(next);
+      this.stored = next;
+    });
   }
 
   /**
@@ -158,7 +179,10 @@ export class Session {
     state: StoredState,
     keys: { userKey: SymKey; orgKeys: Map<string, SymKey>; accessToken: string },
   ): Promise<void> {
-    await this.store.save(state);
+    await this.exclusive(async () => {
+      await this.store.save(state);
+      this.stored = state;
+    });
 
     if (this.userKey !== null) {
       zero(this.userKey.encKey);
@@ -169,7 +193,6 @@ export class Session {
       zero(k.macKey);
     }
 
-    this.stored = state;
     this.userKey = keys.userKey;
     this.orgKeys = keys.orgKeys;
     this.accessToken = keys.accessToken;
@@ -207,15 +230,18 @@ export class Session {
     // browser between the failed unwrap and the save and guess for free. This
     // ordering can only ever over-count — a crash costs the user one attempt,
     // which is the safe direction to be wrong in.
-    this.stored.failedPinAttempts += 1;
-    if (this.stored.failedPinAttempts > MAX_PIN_ATTEMPTS) {
-      // Defends against on-device guessing. It does not defend against an
-      // offline attack on an extracted storage image.
-      this.stored.pinWrapped = null;
+    await this.exclusive(async () => {
+      if (this.stored === null) throw new PinAttemptsExhaustedError();
+      this.stored.failedPinAttempts += 1;
+      if (this.stored.failedPinAttempts > MAX_PIN_ATTEMPTS) {
+        // Defends against on-device guessing. It does not defend against an
+        // offline attack on an extracted storage image.
+        this.stored.pinWrapped = null;
+        await this.store.save(this.stored);
+        throw new PinAttemptsExhaustedError();
+      }
       await this.store.save(this.stored);
-      throw new PinAttemptsExhaustedError();
-    }
-    await this.store.save(this.stored);
+    });
 
     let newUserKey: SymKey;
     try {
@@ -233,8 +259,16 @@ export class Session {
     }
     this.userKey = newUserKey;
 
-    this.stored.failedPinAttempts = 0;
-    await this.store.save(this.stored);
+    await this.exclusive(async () => {
+      // Signed out while the PIN was being checked: there is nothing left to
+      // unlock, and saving would bring the wiped record back.
+      if (this.stored === null) {
+        this.lock();
+        throw new Error("There is no account on this device");
+      }
+      this.stored.failedPinAttempts = 0;
+      await this.store.save(this.stored);
+    });
     this.state = "unlocked";
     this.touch();
   }
@@ -414,8 +448,10 @@ export class Session {
    */
   async signOut(): Promise<void> {
     this.lock();
-    await this.store.clear();
-    this.stored = null;
-    this.state = "empty";
+    await this.exclusive(async () => {
+      await this.store.clear();
+      this.stored = null;
+      this.state = "empty";
+    });
   }
 }

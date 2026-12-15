@@ -84,6 +84,7 @@ const REQUEST_TIMEOUT_MS: Record<Request["kind"], number> = {
   // vault. No key derivation, so the budget covers the network and little
   // else.
   sync: 20000,
+  autoSync: 20000,
 
   // The worst case in the extension, and the one the flat budget broke.
   // deriveMasterKey + deriveMasterPasswordHash + wrapKeyWithPin land at
@@ -285,8 +286,15 @@ const STATE_LABEL = {
  * The state belongs here and not just in the body because it is the one
  * thing that explains why the list is empty. It stays on screen for every
  * body the router picks.
+ *
+ * `syncNote` is how the automatic sync reports: in here and never in the
+ * banner, because being offline is normal and the list still works.
  */
-export function renderStatus(status: Status, container: HTMLElement): void {
+export function renderStatus(
+  status: Status,
+  container: HTMLElement,
+  syncNote: "running" | "failed" | null = null,
+): void {
   container.replaceChildren();
 
   const parts: HTMLElement[] = [];
@@ -298,9 +306,17 @@ export function renderStatus(status: Status, container: HTMLElement): void {
 
   const sync = document.createElement("span");
   sync.className = "status-sync";
-  sync.textContent =
+  const age =
     status.lastSyncMs === null ? "Never synced" : `Last synced ${humanAge(status.lastSyncMs, Date.now())}`;
+  sync.textContent = syncNote === "running" ? "Syncing…" : age;
   parts.push(sync);
+
+  if (syncNote === "failed") {
+    const failed = document.createElement("span");
+    failed.className = "status-sync-failed";
+    failed.textContent = "Sync failed";
+    parts.push(failed);
+  }
 
   if (status.email !== null && status.email !== "") {
     const email = document.createElement("span");
@@ -461,6 +477,45 @@ export async function main(): Promise<void> {
   let wired = false;
 
   /**
+   * The automatic sync runs once per opening, however often route() does. A
+   * lock re-arms it: an unlock in a panel left open counts as an opening.
+   */
+  let autoSynced = false;
+  let autoSyncRunning = false;
+  /**
+   * The `lastSyncMs` a failed automatic sync left behind. Once that value
+   * moves, some later sync worked and the failure is no longer news.
+   */
+  let failedAt: number | null | undefined;
+
+  /**
+   * What the list on display was asked for: a query, or null for the opening
+   * view (page matches first). The refresh after a sync asks the same again.
+   */
+  let shownQuery: string | null = null;
+  /** The entries on display; null while #root holds anything but the list. */
+  let shownItems: string | null = null;
+
+  function paintList(items: ItemSummary[]): void {
+    renderList(items, root);
+    shownItems = JSON.stringify(items);
+  }
+
+  function paintListError(e: unknown): void {
+    renderMessage(errorText(e), root, "error");
+    shownItems = null;
+  }
+
+  function paintStatus(status: Status): void {
+    let note: "running" | "failed" | null = null;
+    if (status.state === "unlocked") {
+      if (autoSyncRunning) note = "running";
+      else if (failedAt !== undefined && failedAt === status.lastSyncMs) note = "failed";
+    }
+    renderStatus(status, statusEl, note);
+  }
+
+  /**
    * Which screen #root currently belongs to.
    *
    * Every paint into #root that happens after an `await` has to take a claim
@@ -557,15 +612,16 @@ export async function main(): Promise<void> {
       search.addEventListener("input", () => {
         const current = claimList();
         const query = search.value;
+        shownQuery = query;
         void (async () => {
           try {
             const items = await requestItems({ kind: "list", query });
             if (!current()) return;
             clearBanner(banner);
-            renderList(items, root);
+            paintList(items);
           } catch (e) {
             if (!current()) return;
-            renderMessage(errorText(e), root, "error");
+            paintListError(e);
           }
         })();
       });
@@ -683,6 +739,7 @@ export async function main(): Promise<void> {
 
     if (!current()) return;
     clearBanner(banner);
+    shownItems = null;
     renderEditor(root, model, {
       onSave: async (draft) => {
         await request(
@@ -704,6 +761,7 @@ export async function main(): Promise<void> {
     // Taken before the first await, and it captures the route it belongs to,
     // so a later route drops it exactly as the route claim would have.
     const current = claimList();
+    shownQuery = null;
 
     if (search !== null) {
       search.disabled = false;
@@ -750,7 +808,7 @@ export async function main(): Promise<void> {
       // The vault can lock between the status answer and this one — the idle
       // timer does not wait for the popup.
       if (!current()) return;
-      renderMessage(errorText(e), root, "error");
+      paintListError(e);
       return;
     }
     // Same claim, same reason as the search handler: this list was asked for
@@ -762,11 +820,54 @@ export async function main(): Promise<void> {
     // only a route can; that route paints its own screen and wires if it
     // lands back here. On every later render wire() is already a no-op.
     if (!current()) return;
-    renderList(items, root);
+    paintList(items);
 
     wire();
     clearBanner(banner);
     search?.focus();
+  }
+
+  /**
+   * Brings the vault up to date behind a list that is already on screen.
+   *
+   * Never rejects and never paints a screen: it ends in the header, and in
+   * the list only if that is still what #root shows. Whether a sync is due at
+   * all is the background page's decision.
+   */
+  async function autoSync(status: Status): Promise<void> {
+    autoSyncRunning = true;
+    paintStatus(status);
+    let failed = false;
+    try {
+      await request({ kind: "autoSync" });
+    } catch {
+      failed = true;
+    }
+    autoSyncRunning = false;
+
+    const after = await requestStatus().catch(() => null);
+    if (after === null) return;
+    failedAt = failed ? after.lastSyncMs : undefined;
+    paintStatus(after);
+    if (!failed && after.state === "unlocked") await refreshList();
+  }
+
+  /** Repeats the request behind the list on display, and repaints a change. */
+  async function refreshList(): Promise<void> {
+    if (shownItems === null) return;
+    const current = claimList();
+    const query = shownQuery;
+    try {
+      const items = await (query === null
+        ? initialItems()
+        : requestItems({ kind: "list", query }));
+      // Repainting an unchanged list would move the rows, and the scroll
+      // position, under a thumb that is about to tap one.
+      if (!current() || shownItems === null || shownItems === JSON.stringify(items)) return;
+      paintList(items);
+    } catch {
+      // The list on display is as good as it was before the sync.
+    }
   }
 
   /**
@@ -851,6 +952,7 @@ export async function main(): Promise<void> {
         status = await requestStatus();
       } catch (e) {
         if (!current()) return;
+        shownItems = null;
         statusEl.textContent = "Unavailable";
         renderMessage(errorText(e), root, "error");
         if (search !== null) search.disabled = true;
@@ -861,12 +963,19 @@ export async function main(): Promise<void> {
     }
 
     if (!current()) return;
-    renderStatus(status, statusEl);
+    paintStatus(status);
 
     if (status.state === "unlocked") {
       await showVault(status.unlockMode);
+      if (!autoSynced) {
+        autoSynced = true;
+        // Not awaited: nothing on this screen depends on it.
+        void autoSync(status);
+      }
       return;
     }
+    autoSynced = false;
+    shownItems = null;
 
     // Asking a locked vault for `list`/`matches` earns a LockedError and a
     // blank panel, so nothing below this line talks to the vault.

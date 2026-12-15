@@ -158,6 +158,7 @@ function defaultResponder(overrides: Partial<Record<string, () => unknown>> = {}
       case "lock":
       case "signOut":
       case "sync":
+      case "autoSync":
         return undefined;
       case "setup":
         return { ok: true };
@@ -171,6 +172,13 @@ function defaultResponder(overrides: Partial<Record<string, () => unknown>> = {}
 
 function sentKinds(): string[] {
   return sendMessage.mock.calls.map((call) => kindOf(call[0]));
+}
+
+/** What was asked for before the automatic sync: the opening view. */
+function sentToOpen(): string[] {
+  const kinds = sentKinds();
+  const at = kinds.indexOf("autoSync");
+  return at === -1 ? kinds : kinds.slice(0, at);
 }
 
 function sentOf(kind: string): unknown[] {
@@ -221,7 +229,7 @@ describe("popup startup", () => {
   it("lists the entries that match the current page first", async () => {
     install(defaultResponder(), [{ id: 1, url: "https://example.com/login" }]);
     await main();
-    expect(sentKinds()).toEqual(["status", "matches"]);
+    expect(sentToOpen()).toEqual(["status", "matches"]);
     expect(requireEl("root").textContent).toContain("Matched");
     expect(requireInput("search")).toBe(document.activeElement);
   });
@@ -231,7 +239,7 @@ describe("popup startup", () => {
       { id: 1, url: "https://example.com/login" },
     ]);
     await main();
-    expect(sentKinds()).toEqual(["status", "matches", "list"]);
+    expect(sentToOpen()).toEqual(["status", "matches", "list"]);
     expect(requireEl("root").textContent).toContain("Listed");
   });
 
@@ -242,7 +250,7 @@ describe("popup startup", () => {
     // lands on the same list the old short-circuit did.
     install(defaultResponder(), []);
     await main();
-    expect(sentKinds()).toEqual(["status", "matches", "list"]);
+    expect(sentToOpen()).toEqual(["status", "matches", "list"]);
     expect(requireEl("root").textContent).toContain("Listed");
   });
 
@@ -253,7 +261,7 @@ describe("popup startup", () => {
     // properly.
     install(defaultResponder({ matches: () => ({ state: "locked" }) }), [{ id: 1 }]);
     await main();
-    expect(sentKinds()).toEqual(["status", "matches", "list"]);
+    expect(sentToOpen()).toEqual(["status", "matches", "list"]);
   });
 });
 
@@ -358,7 +366,7 @@ describe("setup", () => {
       password: "master",
       pin: "135790",
     });
-    expect(sentOf("status")).toHaveLength(2);
+    expect(sentToOpen().filter((kind) => kind === "status")).toHaveLength(2);
   });
 
   it("refuses a non-https server without contacting the background at all", async () => {
@@ -969,7 +977,12 @@ describe("stale answers", () => {
     const second = deferred();
     const answers = [first.promise, second.promise];
     install(
-      defaultResponder({ list: () => answers.shift() ?? [] }),
+      defaultResponder({
+        list: () => answers.shift() ?? [],
+        // Held open: its refresh would ask for a third list, and this is
+        // about the two keystrokes.
+        autoSync: () => new Promise<void>(() => {}),
+      }),
       [{ id: 1, url: "https://example.com/login" }],
     );
     await main();
@@ -1281,5 +1294,148 @@ describe("the editor", () => {
     install(defaultResponder(), []);
     await main();
     expect(requireEl("new-item").hidden).toBe(false);
+  });
+});
+
+describe("automatic sync", () => {
+  const DAY = 86_400_000;
+
+  /** A background page whose automatic sync ends when the test says so. */
+  function syncing(over: Partial<Record<string, () => unknown>> = {}) {
+    let end: { resolve: () => void; reject: (e: Error) => void } | undefined;
+    const now = { status: status({ lastSyncMs: Date.now() - 3 * DAY }) };
+    install(
+      defaultResponder({
+        status: () => now.status,
+        autoSync: () =>
+          new Promise<void>((resolve, reject) => {
+            end = { resolve, reject };
+          }),
+        ...over,
+      }),
+      [],
+    );
+    return {
+      now,
+      succeed: () => {
+        now.status = { ...now.status, lastSyncMs: Date.now() };
+        end!.resolve();
+      },
+      fail: () => end!.reject(new Error("Could not reach the server.")),
+    };
+  }
+
+  const header = () => requireEl("status").textContent;
+  const rows = () =>
+    [...requireEl("root").querySelectorAll(".item-name")].map((el) => el.textContent);
+
+  it("shows the cached list at once, then the new entries and the new age", async () => {
+    let items = [item("l1", "Listed")];
+    const bg = syncing({ list: () => items });
+    await main();
+    expect(rows()).toEqual(["Listed"]);
+    expect(header()).toContain("Syncing…");
+    expect(header()).not.toContain("days ago");
+
+    items = [item("l1", "Listed"), item("l2", "Added elsewhere")];
+    bg.succeed();
+    await vi.waitFor(() => expect(rows()).toEqual(["Listed", "Added elsewhere"]));
+    expect(header()).toContain("Last synced just now");
+  });
+
+  it("says in the header that it failed, and leaves list and banner alone", async () => {
+    const bg = syncing();
+    await main();
+    bg.fail();
+    await vi.waitFor(() => expect(header()).toContain("Last synced 3 days ago · Sync failed"));
+    expect(requireEl("error").hidden).toBe(true);
+    expect(rows()).toEqual(["Listed"]);
+  });
+
+  it("drops the failure once a later sync has worked", async () => {
+    const bg = syncing();
+    await main();
+    bg.fail();
+    await vi.waitFor(() => expect(header()).toContain("Sync failed"));
+    bg.now.status = { ...bg.now.status, lastSyncMs: Date.now() };
+    tap(requireEl("settings"), "#settings-sync");
+    await vi.waitFor(() => expect(header()).toContain("just now"));
+    expect(header()).not.toContain("Sync failed");
+  });
+
+  it("leaves an unchanged list's rows in place", async () => {
+    const bg = syncing();
+    await main();
+    const row = one(requireEl("root"), ".item");
+    bg.succeed();
+    await vi.waitFor(() => expect(sentOf("list")).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(one(requireEl("root"), ".item")).toBe(row);
+  });
+
+  it("repeats the search on screen rather than going back to the opening view", async () => {
+    const bg = syncing();
+    await main();
+    requireInput("search").value = "git";
+    requireInput("search").dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(sentOf("list")).toHaveLength(2));
+    bg.succeed();
+    await vi.waitFor(() => expect(sentOf("list")).toHaveLength(3));
+    expect(sentOf("list")[2]).toEqual({ kind: "list", query: "git" });
+    expect(requireInput("search").value).toBe("git");
+  });
+
+  it("does not disturb an open editor", async () => {
+    let items = [item("l1", "Listed")];
+    const bg = syncing({ list: () => items });
+    await main();
+    tap(requireEl("root"), ".item-edit");
+    await vi.waitFor(() => expect(requireEl("root").querySelector("form")).not.toBeNull());
+    const form = requireEl("root").querySelector("form");
+    items = [item("l2", "Other")];
+    bg.succeed();
+    await vi.waitFor(() => expect(header()).toContain("just now"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(requireEl("root").querySelector("form")).toBe(form);
+  });
+
+  it("keeps the PIN pad, with no word of the sync, when the vault locks meanwhile", async () => {
+    const bg = syncing();
+    await main();
+    bg.now.status = LOCKED;
+    tap(requireEl("settings"), "#settings-lock");
+    await vi.waitFor(() => expect(requireEl("root").querySelector("#unlock-pin")).not.toBeNull());
+    expect(header()).not.toContain("Syncing");
+    const asked = sentOf("status").length;
+    bg.fail();
+    await vi.waitFor(() => expect(sentOf("status")).toHaveLength(asked + 1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(requireEl("root").querySelector("#unlock-pin")).not.toBeNull();
+    expect(header()).not.toContain("Sync failed");
+  });
+
+  it("waits for the unlock, and runs once however often the panel re-routes", async () => {
+    let current = LOCKED;
+    install(
+      defaultResponder({
+        status: () => current,
+        unlock: () => {
+          current = UNLOCKED;
+          return undefined;
+        },
+      }),
+      [],
+    );
+    await main();
+    expect(sentKinds()).not.toContain("autoSync");
+
+    oneInput(requireEl("root"), "#unlock-pin").value = "135790";
+    submitForm(requireEl("root"));
+    await vi.waitFor(() => expect(sentOf("autoSync")).toHaveLength(1));
+
+    tap(requireEl("settings"), "#settings-sync");
+    await vi.waitFor(() => expect(sentKinds()).toContain("sync"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sentOf("autoSync")).toHaveLength(1);
   });
 });

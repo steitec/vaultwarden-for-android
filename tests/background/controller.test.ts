@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { Controller, LockedError } from "../../src/background/controller";
+import { AUTO_SYNC_MIN_AGE_MS, Controller, LockedError } from "../../src/background/controller";
 import { wrapKeyWithPin } from "../../src/session/pin";
 import { Session, MAX_PIN_ATTEMPTS } from "../../src/session/session";
 import type { StoredState } from "../../src/session/store";
@@ -1643,4 +1643,172 @@ describe("writing items", () => {
     const write = calls.find((c) => c.url.includes("/api/ciphers/c1/delete"));
     expect(write?.method).toBe("PUT");
   }, 40000);
+});
+
+describe("Controller.autoSync", () => {
+  type Answer = { status?: number; body: unknown };
+
+  // A JWT with a `sub`: createItem reads the user id out of it.
+  const ACCESS_TOKEN = [{ alg: "RS256" }, { sub: "6d3c1f0e-2b1a-4c5d-9e8f-0a1b2c3d4e5f" }]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+    .concat("c2ln")
+    .join(".");
+
+  /**
+   * A server whose /api/sync answers are released by the test, one call at a
+   * time, so a sync can be held open while something else happens.
+   */
+  function heldServer() {
+    const syncs: ((a: Answer) => void)[] = [];
+    const tokens: (() => void)[] = [];
+    const opts = { holdTokens: false };
+    const reply = (a: Answer) => ({
+      ok: (a.status ?? 200) < 300,
+      status: a.status ?? 200,
+      json: async () => a.body,
+      text: async () => "",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/api/sync")) {
+          return reply(await new Promise<Answer>((resolve) => syncs.push(resolve)));
+        }
+        if (url.includes("/identity/")) {
+          if (opts.holdTokens) await new Promise<void>((resolve) => tokens.push(resolve));
+          return reply({ body: { access_token: ACCESS_TOKEN, refresh_token: "rt2", expires_in: 3600 } });
+        }
+        return reply({ body: {} });
+      }),
+    );
+    return { syncs, tokens, opts };
+  }
+
+  async function vault(...ids: string[]): Promise<Answer> {
+    return { body: JSON.parse(await cacheOf(ids.map((id) => ({ id, name: id })))) };
+  }
+
+  async function unlocked(overrides: Partial<StoredState> = {}): Promise<Harness> {
+    const h = await makeController({
+      wrappedRefreshToken: await encryptToString(utf8("rt"), userKey),
+      ...overrides,
+    });
+    await h.controller.unlock(PIN);
+    return h;
+  }
+
+  const ids = async (h: Harness) => (await h.controller.list("")).map((i) => i.id);
+  const syncsStarted = (server: { syncs: unknown[] }, n: number) =>
+    vi.waitFor(() => expect(server.syncs).toHaveLength(n));
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["old", () => Date.now() - AUTO_SYNC_MIN_AGE_MS],
+    ["absent", () => null],
+    ["in the future, because the clock moved back", () => Date.now() + 3_600_000],
+  ])("syncs when the last sync is %s", async (_name, last) => {
+    const h = await unlocked({ lastSyncMs: last() });
+    const server = heldServer();
+    const run = h.controller.autoSync();
+    await syncsStarted(server, 1);
+    server.syncs[0]!(await vault("c2"));
+    await run;
+    expect(await ids(h)).toEqual(["c2"]);
+    expect(Math.abs(Date.now() - h.stored()!.lastSyncMs!)).toBeLessThan(5000);
+  }, 20000);
+
+  it("sends nothing when the last sync is recent, or the vault is locked", async () => {
+    const h = await unlocked({ lastSyncMs: Date.now() - 10_000 });
+    heldServer();
+    await h.controller.autoSync();
+    await h.session.update({ lastSyncMs: 1 });
+    h.controller.lock();
+    await h.controller.autoSync();
+    expect(fetch).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("rejects when a due sync fails, and keeps the cached vault", async () => {
+    const h = await unlocked();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await expect(h.controller.autoSync()).rejects.toThrow();
+    expect(await ids(h)).toEqual(["c1"]);
+  }, 20000);
+
+  it("joins a sync already under way, but not one that has hung for a minute", async () => {
+    const h = await unlocked();
+    const server = heldServer();
+    const first = h.controller.autoSync();
+    const second = h.controller.autoSync();
+    await syncsStarted(server, 1);
+
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + AUTO_SYNC_MIN_AGE_MS + 1000);
+    const third = h.controller.autoSync();
+    await syncsStarted(server, 2);
+    server.syncs[1]!(await vault("new"));
+    await third;
+
+    // The hung one wakes up last, with the older vault.
+    server.syncs[0]!(await vault("old"));
+    await Promise.all([first, second]);
+    expect(await ids(h)).toEqual(["new"]);
+    expect(h.stored()!.cipherCache).toContain('"new"');
+  }, 20000);
+
+  it("does not extend the idle deadline", async () => {
+    const h = await unlocked();
+    const touch = vi.spyOn(h.session, "touch");
+    const server = heldServer();
+    const run = h.controller.autoSync();
+    await syncsStarted(server, 1);
+    server.syncs[0]!(await vault("c1"));
+    await run;
+    expect(touch).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("does not undo a save that happened while it was running", async () => {
+    const h = await unlocked();
+    const server = heldServer();
+    const auto = h.controller.autoSync();
+    await syncsStarted(server, 1);
+
+    const save = h.controller.createItem({ name: "n", username: "u", uri: "", password: "p" });
+    await syncsStarted(server, 2);
+    server.syncs[1]!(await vault("c1", "created"));
+    await save;
+
+    server.syncs[0]!(await vault("c1"));
+    await auto;
+    expect(await ids(h)).toEqual(["c1", "created"]);
+    expect(h.stored()!.cipherCache).toContain('"created"');
+  }, 20000);
+
+  it("stores nothing for an account that was signed out meanwhile", async () => {
+    const h = await unlocked();
+    const server = heldServer();
+    const auto = h.controller.autoSync();
+    await syncsStarted(server, 1);
+    await h.controller.signOut();
+    server.syncs[0]!(await vault("c1"));
+    await auto;
+    expect(h.stored()).toBeNull();
+  }, 20000);
+
+  it("does not store the refresh token under a key that a lock has zeroed", async () => {
+    const h = await unlocked();
+    const before = h.stored()!.wrappedRefreshToken;
+    const server = heldServer();
+    server.opts.holdTokens = true;
+    const auto = h.controller.autoSync();
+    await vi.waitFor(() => expect(server.tokens).toHaveLength(1));
+    h.controller.lock();
+    server.tokens[0]!();
+    await expect(auto).rejects.toBeInstanceOf(LockedError);
+    expect(h.stored()!.wrappedRefreshToken).toBe(before);
+    expect(h.session.accessToken).toBeNull();
+  }, 20000);
 });
