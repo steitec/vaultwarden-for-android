@@ -30,9 +30,15 @@ export class InvalidCredentialsError extends Error {
 
 export class ServerUnreachableError extends Error {
   constructor(cause: unknown) {
+    // A rejected fetch is the same TypeError whether the phone is offline or
+    // the certificate was refused. Only "offline" can be told apart, because
+    // Firefox reports it; everything else keeps the certificate hint, the
+    // likeliest cause for a self-hosted server.
     super(
-      "Could not reach the server. If it uses a self-signed certificate, open " +
-        "it in Firefox once and accept the certificate, then try again.",
+      globalThis.navigator?.onLine === false
+        ? "No network connection. Check wifi or mobile data, then try again."
+        : "Could not reach the server. If it uses a self-signed certificate, open " +
+            "it in Firefox once and accept the certificate, then try again.",
     );
     this.name = "ServerUnreachableError";
     this.cause = cause;
