@@ -25,5 +25,10 @@
   },
   "dependencies": {
     "hash-wasm": "^4.13.0"
+  },
+  "overrides": {
+    "multimatch": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
