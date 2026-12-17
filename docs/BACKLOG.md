@@ -157,6 +157,15 @@ Every check below that needs the phone is collected, in run order, in
   script, with exactly one matching entry, asked the background page to fill
   it without the user's tap. Checked in headless Firefox: script clicks fill
   nothing, real clicks still fill; on the phone, X4 (2026-11-23).
+- **No test pins the value Argon2id produces.** `tests/crypto/kdf.test.ts`
+  only checks that the derived key is 32 bytes long, so an update of
+  `hash-wasm` that changed the output would pass CI and then lock every
+  Argon2id account and every PIN out. Surfaced with the 4.12 → 4.13 update
+  (#48), which rebuilt all WASM modules with a new compiler; checked by hand
+  on 2026-12-17 that both versions give the same bytes for three inputs. Fix:
+  a known-answer test with a fixed expected key, ideally an RFC 9106 vector
+  plus one with Bitwarden's parameters, run through `deriveMasterKey()` and
+  the PIN path.
 ---
 
 ## 3.1 Licence notice missing from the built bundle
